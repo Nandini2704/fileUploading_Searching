@@ -1,65 +1,61 @@
 ﻿using System;
-using System.Configuration;
 using System.Data;
 using System.Data.SqlClient;
-using System.IO;
-using System.Web.UI;
-using System.Web.UI.WebControls;
+using System.Configuration;
 
-namespace trail
+namespace DocumentPortal
 {
-    public partial class Dashboard : Page
+    public partial class Dashboard : System.Web.UI.Page
     {
-        string conStr = ConfigurationManager.ConnectionStrings["FileDBConnection"].ConnectionString;
+        string connString = ConfigurationManager.ConnectionStrings["FileDBConnection"].ConnectionString;
 
         protected void Page_Load(object sender, EventArgs e)
         {
             if (!IsPostBack)
             {
-                string designation = Session["Designation"] as string;
-
-                if (designation == null)
-                {
-                    Response.Redirect("login.aspx");
-                }
-
-                BindFiles(designation);
+                LoadAllFiles();
             }
         }
 
-        private void BindFiles(string designation)
+        private void LoadAllFiles()
         {
-            using (SqlConnection con = new SqlConnection(conStr))
+            using (SqlConnection con = new SqlConnection(connString))
             {
-                string query = "SELECT FileName, Description FROM files WHERE Designation = @Designation";
-
-                SqlCommand cmd = new SqlCommand(query, con);
-                cmd.Parameters.AddWithValue("@Designation", designation);
-
-                con.Open();
+                string query = "SELECT  FileName, Description, FilePath FROM files";
+                SqlDataAdapter da = new SqlDataAdapter(query, con);
                 DataTable dt = new DataTable();
-                dt.Load(cmd.ExecuteReader());
-                con.Close();
+                da.Fill(dt);
 
-                rptFiles.DataSource = dt;
-                rptFiles.DataBind();
+                GridViewFiles.DataSource = dt;
+                GridViewFiles.DataBind();
             }
         }
 
-        protected void rptFiles_ItemCommand(object source, RepeaterCommandEventArgs e)
+        protected void btnSearch_Click(object sender, EventArgs e)
         {
-            if (e.CommandName == "Download")
-            {
-                string fileName = e.CommandArgument.ToString();
-                string filePath = Server.MapPath("~/Uploads/" + fileName);
+            string keyword = txtSearch.Text.Trim();
 
-                if (File.Exists(filePath))
-                {
-                    Response.ContentType = "application/pdf";
-                    Response.AppendHeader("Content-Disposition", "attachment; filename=" + fileName);
-                    Response.TransmitFile(filePath);
-                    Response.End();
-                }
+            if (string.IsNullOrEmpty(keyword))
+            {
+                lblMessage.Text = "Enter a description to search.";
+                LoadAllFiles();
+                return;
+            }
+
+            using (SqlConnection con = new SqlConnection(connString))
+            {
+                string query = "SELECT  FileName, Description, FilePath FROM files WHERE Description LIKE @keyword";
+
+                SqlDataAdapter da = new SqlDataAdapter(query, con);
+                da.SelectCommand.Parameters.AddWithValue("@keyword", "%" + keyword + "%");
+
+                DataTable dt = new DataTable();
+                da.Fill(dt);
+
+                GridViewFiles.DataSource = dt;
+                GridViewFiles.DataBind();
+
+                lblMessage.Text = dt.Rows.Count == 0 ? "No matching files found." : "";
             }
         }
     }
